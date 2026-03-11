@@ -306,4 +306,26 @@ Import and test all endpoints using Postman:
 
 ## 👤 Author
 
-Built by **Shour** · March 2026
+Built by **Shourya Shrivastava** · March 2026
+
+---
+
+## 📸 Live Demo Screenshots
+
+### 1. Register New User — 201 Created
+![Register](screenshots/01-register.png)
+
+### 2. Login — 200 OK
+![Login](screenshots/02-login.png)
+
+### 3. Premium Content Blocked (Free User) — 403 Forbidden
+![Blocked](screenshots/03-premium-blocked.png)
+
+### 4. Upgrade to Premium — 201 Created
+![Upgrade](screenshots/04-upgrade.png)
+
+### 5. Premium Content Access (Premium User) — 200 OK
+![Premium Success](screenshots/05-premium-success.png)
+
+### 6. Admin Logs — 200 OK
+![Admin Logs](screenshots/06-admin-logs.png)
