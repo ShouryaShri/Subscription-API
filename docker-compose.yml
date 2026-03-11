@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+
+  # ── PostgreSQL Database ───────────────────────────────────────────
+  db:
+    image: postgres:15-alpine
+    container_name: subscription_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: subscription_api
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Node.js API ───────────────────────────────────────────────────
+  api:
+    build: .
+    container_name: subscription_api
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      NODE_ENV: production
+      DB_HOST: db          # 'db' is the service name above — Docker resolves it
+      DB_PORT: 5432
+      DB_NAME: subscription_api
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      JWT_SECRET: mysupersecretkey_changethisinproduction
+      JWT_EXPIRES_IN: 7d
+      PREMIUM_PRICE: 9.99
+      SUBSCRIPTION_DURATION_DAYS: 30
+    depends_on:
+      db:
+        condition: service_healthy   # Wait for DB to be ready before starting API
+    volumes:
+      - ./logs:/app/logs             # Map logs folder to host machine
+
+  # ── DB Setup (runs once to create tables + seed data) ────────────
+  setup:
+    build: .
+    container_name: subscription_setup
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: subscription_api
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+    depends_on:
+      db:
+        condition: service_healthy
+    command: node src/models/setupDb.js
+    restart: "no"                    # Run once and exit
+
+# ── Persistent Volume for PostgreSQL data ────────────────────────────
+volumes:
+  postgres_data:
