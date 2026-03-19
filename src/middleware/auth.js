@@ -1,38 +1,55 @@
 const jwt = require('jsonwebtoken');
 const pool = require('../models/db');
 
-// Verify JWT token
 const authenticate = async (req, res, next) => {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({
-      success: false,
-      error: 'Unauthorized: No token provided',
-    });
+    return res.status(401).json({ success: false, error: 'Unauthorized: No token provided' });
   }
 
   const token = authHeader.split(' ')[1];
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const result = await pool.query('SELECT id, email, role, subscription_expires_at FROM users WHERE id = $1', [decoded.userId]);
+    // SECURITY: Validate issuer + audience claims in addition to signature
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, {
+      issuer: 'subscription-api',
+      audience: 'subscription-api',
+    });
 
-    if (result.rows.length === 0) {
+    // SECURITY: Always re-fetch user from DB — never trust token payload for role
+    // This means if a user is locked or role changes, it takes effect immediately
+    const result = await pool.query(
+      `SELECT id, email, role, subscription_expires_at,
+              failed_login_attempts, locked_until
+       FROM users WHERE id = $1`,
+      [decoded.userId]
+    );
+
+    if (result.rows.length === 0)
       return res.status(401).json({ success: false, error: 'Unauthorized: User not found' });
-    }
 
-    req.user = result.rows[0];
+    const user = result.rows[0];
+
+    // SECURITY: Reject requests from locked accounts even with valid token
+    if (user.locked_until && new Date(user.locked_until) > new Date())
+      return res.status(423).json({ success: false, error: 'Account is temporarily locked' });
+
+    req.user = user;
     next();
   } catch (err) {
-    return res.status(401).json({ success: false, error: 'Unauthorized: Invalid or expired token' });
+    // SECURITY: Distinguish expired vs invalid tokens
+    // Expired = user needs to log in again
+    // Invalid = possible tampering attempt
+    if (err.name === 'TokenExpiredError')
+      return res.status(401).json({ success: false, error: 'Session expired. Please log in again.' });
+
+    return res.status(401).json({ success: false, error: 'Unauthorized: Invalid token' });
   }
 };
 
-// Require active Premium subscription
 const requirePremium = (req, res, next) => {
   const user = req.user;
-
   const hasActivePremium =
     user.role === 'premium' &&
     user.subscription_expires_at &&

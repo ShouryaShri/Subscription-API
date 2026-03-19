@@ -31,20 +31,22 @@ services:
     environment:
       PORT: 3000
       NODE_ENV: production
-      DB_HOST: db          # 'db' is the service name above — Docker resolves it
+      DB_HOST: db
       DB_PORT: 5432
       DB_NAME: subscription_api
       DB_USER: postgres
       DB_PASSWORD: postgres
+      # SECURITY: Use a strong random JWT secret in production
+      # Generate with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
       JWT_SECRET: mysupersecretkey_changethisinproduction
       JWT_EXPIRES_IN: 7d
       PREMIUM_PRICE: 9.99
       SUBSCRIPTION_DURATION_DAYS: 30
     depends_on:
       db:
-        condition: service_healthy   # Wait for DB to be ready before starting API
+        condition: service_healthy
     volumes:
-      - ./logs:/app/logs             # Map logs folder to host machine
+      - ./logs:/app/logs
 
   # ── DB Setup (runs once to create tables + seed data) ────────────
   setup:
@@ -60,7 +62,7 @@ services:
       db:
         condition: service_healthy
     command: node src/models/setupDb.js
-    restart: "no"                    # Run once and exit
+    restart: "no"
 
 # ── Persistent Volume for PostgreSQL data ────────────────────────────
 volumes:

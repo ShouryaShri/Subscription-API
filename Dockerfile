@@ -1,24 +1,31 @@
-# Step 1 — Use official Node.js image (lightweight Alpine version)
+# Use official Node.js image (lightweight Alpine version)
 FROM node:18-alpine
 
-# Step 2 — Set working directory inside the container
+# Set working directory inside the container
 WORKDIR /app
 
-# Step 3 — Copy package.json first (for efficient caching)
+# Copy package.json first (for efficient caching)
 # If package.json hasn't changed, Docker reuses cached node_modules
 COPY package*.json ./
 
-# Step 4 — Install dependencies
-RUN npm install --production
+# Install ALL dependencies (including devDependencies for nodemon)
+# Using npm ci instead of npm install — faster and more reliable in Docker
+# npm ci installs exact versions from package-lock.json
+RUN npm ci --only=production
 
-# Step 5 — Copy the rest of the source code
+# Copy the rest of the source code
 COPY . .
 
-# Step 6 — Create logs directory
+# Create logs directory
 RUN mkdir -p logs
 
-# Step 7 — Expose the port the app runs on
+# SECURITY: Run as non-root user — if container is compromised,
+# attacker gets limited-privilege user, not root
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+USER appuser
+
+# Expose the port the app runs on
 EXPOSE 3000
 
-# Step 8 — Start the server
+# Start the server
 CMD ["node", "src/server.js"]

@@ -6,7 +6,7 @@ const pool = new Pool({
   port: process.env.DB_PORT || 5432,
   database: process.env.DB_NAME || 'subscription_api',
   user: process.env.DB_USER || 'postgres',
-  password: process.env.DB_PASSWORD || 'yourpassword',
+  password: process.env.DB_PASSWORD,
 });
 
 const setupDatabase = async () => {
@@ -14,7 +14,6 @@ const setupDatabase = async () => {
   try {
     console.log('Setting up database...');
 
-    // Users table
     await client.query(`
       CREATE TABLE IF NOT EXISTS users (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -22,12 +21,19 @@ const setupDatabase = async () => {
         password VARCHAR(255) NOT NULL,
         role VARCHAR(20) NOT NULL DEFAULT 'free' CHECK (role IN ('free', 'premium')),
         subscription_expires_at TIMESTAMP,
+        failed_login_attempts INTEGER DEFAULT 0,
+        locked_until TIMESTAMP,
+        last_login TIMESTAMP,
         created_at TIMESTAMP DEFAULT NOW(),
         updated_at TIMESTAMP DEFAULT NOW()
       );
     `);
 
-    // Content table
+    // Add security columns to existing table if upgrading from old version
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_login_attempts INTEGER DEFAULT 0`);
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until TIMESTAMP`);
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login TIMESTAMP`);
+
     await client.query(`
       CREATE TABLE IF NOT EXISTS content (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -39,7 +45,6 @@ const setupDatabase = async () => {
       );
     `);
 
-    // Access logs table
     await client.query(`
       CREATE TABLE IF NOT EXISTS access_logs (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -54,7 +59,6 @@ const setupDatabase = async () => {
       );
     `);
 
-    // Subscription history table
     await client.query(`
       CREATE TABLE IF NOT EXISTS subscription_history (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -68,16 +72,14 @@ const setupDatabase = async () => {
       );
     `);
 
-    // Seed sample content
     await client.query(`
-      INSERT INTO content (title, body, is_premium, category)
-      VALUES
-        ('Welcome to Our Platform', 'This is free content available to all users. Enjoy our basic articles and resources.', false, 'general'),
-        ('Getting Started Guide', 'A beginner-friendly guide to using our platform features.', false, 'tutorial'),
-        ('Premium Article: Advanced Techniques', 'This in-depth article covers advanced techniques only available to premium subscribers.', true, 'advanced'),
-        ('Premium Tutorial: Deep Dive', 'An exclusive deep-dive tutorial series for premium members only.', true, 'tutorial'),
-        ('Community Highlights', 'Monthly highlights from our free community members.', false, 'community'),
-        ('Premium Research Report', 'Exclusive research data and analysis for premium subscribers.', true, 'research')
+      INSERT INTO content (title, body, is_premium, category) VALUES
+        ('Welcome to Our Platform', 'This is free content available to all users.', false, 'general'),
+        ('Getting Started Guide', 'A beginner-friendly guide to using our platform.', false, 'tutorial'),
+        ('Premium Article: Advanced Techniques', 'Exclusive advanced content for premium subscribers.', true, 'advanced'),
+        ('Premium Tutorial: Deep Dive', 'An exclusive deep-dive tutorial for premium members.', true, 'tutorial'),
+        ('Community Highlights', 'Monthly highlights from our free community.', false, 'community'),
+        ('Premium Research Report', 'Exclusive research data for premium subscribers.', true, 'research')
       ON CONFLICT DO NOTHING;
     `);
 
